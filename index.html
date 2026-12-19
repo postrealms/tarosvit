@@ -16,6 +16,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Manrope:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="/app.css">
+<script defer src="/_vercel/insights/script.js"></script>
 </head>
 <body>
 
@@ -86,6 +87,7 @@
       <button class="side danger" id="del" type="button" hidden>Видалити</button>
     </div>
     <p class="note">Тлумачення створює ШІ. Це привід для роздумів, а не порада щодо здоров’я, грошей чи права.</p>
+    <p class="note support" id="supportLine" hidden>Подобається Таросвіт? <a href="#" id="supportOpen">Підтримати розробку</a></p>
   </div>
 </section>
 
@@ -131,6 +133,13 @@
     </div>
 
     <p class="status" id="accStatus" role="status"></p>
+
+    <div class="panel" id="support" hidden>
+      <div class="lbl">Підтримати Таросвіт</div>
+      <p class="note">Застосунок безкоштовний, а кожне тлумачення коштує грошей на сервері. Якщо він вам допомагає, можна підтримати розробку.</p>
+      <div class="acts" id="donateLinks"></div>
+    </div>
+
     <div class="acts"><button class="side" id="accountBack" type="button">Назад</button></div>
     <p class="note"><a href="/privacy.html">Політика конфіденційності</a> · версія <span id="ver"></span></p>
   </div>
