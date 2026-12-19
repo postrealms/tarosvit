@@ -8,14 +8,8 @@ const SB = {
   url: "https://ubiqwtfigenqyqmlfafd.supabase.co",
   key: "sb_publishable_61FCnviB1lgNJl1J2YHSuw_bAoK_FSg",
 };
-const VERSION = "0.2.0";
+const VERSION = "0.1.2";
 const accountsOn = !!(SB.url && SB.key);
-
-/* Support links (an empty string hides the button) — the same jar and Ko-fi page as in «Калорія» */
-const DONATE = {
-  mono: "https://send.monobank.ua/jar/2NiaJEbwCC",
-  kofi: "https://ko-fi.com/postrealms_creative",
-};
 
 const $ = id => document.getElementById(id);
 const ls = {
@@ -30,19 +24,6 @@ let stream = null, starting = false, ctrl = null, shotUrl = null;
 let current = null;          // the reading on screen, when it is a saved one
 let pending = null;          // a photo taken before sign-in, read right after it
 let authRequired = false, usage = null;
-let guestLimit = 0, guestUsage = null;   // free readings a day without an account (set by the server)
-
-/* A random id for this device, used only to count free readings without an account */
-function guestId(){
-  let id = ls.get("tarosvit.guest");
-  if(!id || !/^[A-Za-z0-9-]{12,64}$/.test(id)){
-    id = (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2));
-    ls.set("tarosvit.guest", id);
-  }
-  return id;
-}
-const GUEST_OUT = "Безкоштовне тлумачення на сьогодні вже використано. Увійдіть, і я одразу прочитаю цю карту: з акаунтом тлумачень на день більше.";
-const guestLeft = () => guestLimit > 0 && (!guestUsage || guestUsage.used < guestUsage.limit);
 
 /* ---------- views ---------- */
 function show(v){
@@ -141,7 +122,6 @@ async function apiHeaders(extra){
   const h = {"x-access-code": accessCode(), ...(extra || {})};
   const tok = session ? await accessToken().catch(() => null) : null;
   if(tok) h.Authorization = "Bearer " + tok;
-  else h["x-guest-id"] = guestId();
   return h;
 }
 async function checkAccess(){
@@ -152,7 +132,6 @@ async function checkAccess(){
     authRequired = !!j.authRequired;
     if(authRequired && session && j.signedIn === false){ saveSession(null); onAuthChange(); }
     usage = j.usage || null;
-    guestLimit = j.guestLimit || 0; guestUsage = j.guestUsage || null;
   }catch{ /* offline: let the user try later */ }
   renderAccount();
 }
@@ -180,7 +159,7 @@ function paint(e){
   setText(e.body, false);
   $("del").hidden = !!e.example; resetDel();
 }
-function openEntry(e){ current = e.example ? null : e; paint(e); renderDonate(); show("reading"); $("reading").scrollTop = 0; }
+function openEntry(e){ current = e.example ? null : e; paint(e); show("reading"); $("reading").scrollTop = 0; }
 function fail(title, msg){
   current = null;
   $("cardName").textContent = title; $("cardPos").textContent = "";
@@ -190,7 +169,6 @@ function fail(title, msg){
 const ERR = {
   rate:"Забагато запитів. Зачекайте хвилину і спробуйте ще раз.",
   daily_limit:"На сьогодні ліміт тлумачень вичерпано. Повертайтесь завтра.",
-  guest_limit:"Безкоштовне тлумачення на сьогодні вже використано.",
   overloaded:"Сервіс зараз перевантажений. Спробуйте за хвилину.",
   network:"Сервер не зміг зв’язатися з Claude. Спробуйте ще раз.",
   no_credit:"Тлумачення тимчасово недоступні. Спробуйте пізніше.",
@@ -203,9 +181,8 @@ const ERR = {
 async function interpret(blob, q){
   if(!blob) return;
   if(q === undefined) q = $("question").value.trim();
-  if(authRequired && !session && !guestLeft()){
+  if(authRequired && !session){
     pending = {blob, q};
-    if(guestLimit > 0) return openAccount(GUEST_OUT);
     return openAccount(accountsOn ? "Щоб отримати тлумачення, увійдіть. Фото збережено, після входу я одразу прочитаю карту."
                                   : "Сервер вимагає вхід, але акаунти в застосунку ще не підключені.");
   }
@@ -227,12 +204,7 @@ async function interpret(blob, q){
     const j = await res.json().catch(() => ({}));
     if(my.signal.aborted) return;
     if(j._usage || j.usage){ usage = j._usage || j.usage; renderAccount(); }
-    if(j._guestUsage || j.guestUsage){ guestUsage = j._guestUsage || j.guestUsage; }
     if(!res.ok){
-      if(j.code === "guest_limit"){
-        pending = {blob, q};
-        return openAccount(GUEST_OUT);
-      }
       if(j.code === "signin"){ saveSession(null); await onAuthChange(); pending = {blob, q}; return openAccount("Сесія закінчилась. Увійдіть ще раз, фото збережено."); }
       if(j.code === "code"){ $("gate").hidden = false; show("camera"); return; }
       return fail("Не вдалося прочитати карту", ERR[j.code] || "Сталася помилка. Спробуйте ще раз.");
@@ -248,7 +220,7 @@ async function interpret(blob, q){
     if(my.signal.aborted) return;
     current = entry; paint(entry);
     $("question").value = "";
-    const list = loadHist(); list.unshift(entry); storeHist(list); renderDonate();
+    const list = loadHist(); list.unshift(entry); storeHist(list);
     syncPending();
   }catch(e){
     if(e?.name === "AbortError") return;
@@ -504,28 +476,9 @@ function openAccount(lead){
   $("accLead").textContent = lead || (session ? "Історія тлумачень зберігається в акаунті й доступна на всіх ваших пристроях."
     : accountsOn ? "Вхід без пароля: введіть email, ми надішлемо код. Історія тлумачень збережеться в акаунті."
     : "Акаунти ще не підключені. Історія зберігається на цьому телефоні.");
-  accStatus(""); renderAccount(); renderDonate(); show("account"); $("account").scrollTop = 0;
+  accStatus(""); renderAccount(); show("account"); $("account").scrollTop = 0;
 }
 $("accBtn").addEventListener("click", () => openAccount());
-
-/* ---------- support links ---------- */
-function renderDonate(){
-  const links = [["Банка Monobank", DONATE.mono], ["Ko-fi", DONATE.kofi]].filter(l => l[1]);
-  const box = $("donateLinks"); box.textContent = "";
-  for(const [label, url] of links){
-    const a = document.createElement("a");
-    a.className = "side"; a.href = url; a.target = "_blank"; a.rel = "noopener"; a.textContent = label;
-    box.appendChild(a);
-  }
-  $("support").hidden = !links.length;
-  // a quiet line under a reading, only for people who have used the app a few times
-  $("supportLine").hidden = !links.length || loadHist().length < 3;
-}
-$("supportOpen").addEventListener("click", e => {
-  e.preventDefault();
-  openAccount(session ? "" : "Акаунт не обов’язковий: тлумачення працюють і без нього.");
-  $("support").scrollIntoView({block:"start"});
-});
 $("accountBack").addEventListener("click", () => { pending = null; show(returnView === "account" ? "camera" : returnView); });
 
 /* ---------- install to the home screen ---------- */

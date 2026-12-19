@@ -1,6 +1,6 @@
 {
   "name": "tarosvit",
-  "version": "0.2.0",
+  "version": "0.1.2",
   "private": true,
   "type": "module",
   "description": "Таросвіт — тлумачення карт таро по фото (PWA)",
